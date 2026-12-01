@@ -1,0 +1,20 @@
+{
+  "name": "whatsapp-smart-scheduler",
+  "version": "1.0.0",
+  "description": "Sistema simples de automação probabilística de mensagens no WhatsApp com painel web integrado",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "node-cron": "^4.6.0",
+    "qrcode": "^1.5.4"
+  }
+}

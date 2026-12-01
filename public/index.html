@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Smart Scheduler</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="app-header">
+      <div>
+        <h1>WhatsApp Smart Scheduler</h1>
+        <p class="subtitle">Automação probabilística de mensagens</p>
+      </div>
+      <button type="button" id="btn-logout" class="btn btn-secondary" hidden>Sair</button>
+    </header>
+
+    <main>
+      <div id="alert-error" class="alert alert-error" role="alert" hidden></div>
+      <div id="alert-info" class="alert alert-info" aria-live="polite" hidden></div>
+
+      <!-- Tela de Login -->
+      <section id="view-login" class="card login-card" aria-labelledby="login-heading" hidden>
+        <h2 id="login-heading" tabindex="-1">Acesso administrativo</h2>
+        <p class="muted">Informe a senha definida em <code>ADMIN_PASSWORD</code> para gerenciar o painel.</p>
+
+        <form id="login-form" novalidate>
+          <div class="field">
+            <label for="login-password">Senha administrativa</label>
+            <div class="input-row">
+              <input
+                type="password"
+                id="login-password"
+                name="password"
+                autocomplete="current-password"
+                enterkeyhint="done"
+                required
+              >
+              <button
+                type="button"
+                id="btn-toggle-password"
+                class="btn btn-secondary btn-compact"
+                aria-pressed="false"
+                aria-label="Mostrar senha"
+              >
+                Ver
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-login" class="btn btn-primary btn-full">Entrar</button>
+        </form>
+      </section>
+
+      <!-- Painel Principal -->
+      <div id="view-panel" hidden>
+        <!-- 1. Tela principal / Status -->
+        <section class="card" aria-labelledby="overview-heading">
+          <h2 id="overview-heading" tabindex="-1">Visão geral</h2>
+
+          <div class="status-grid">
+            <div class="status-box">
+              <span class="status-label">WhatsApp</span>
+              <span id="wa-badge" class="badge badge-neutral">Verificando...</span>
+              <span id="wa-phone" class="small-muted"></span>
+            </div>
+
+            <div class="status-box">
+              <span class="status-label">Automação</span>
+              <span id="auto-badge" class="badge badge-neutral">Verificando...</span>
+              <span id="next-check" class="small-muted">Próxima verificação: —</span>
+            </div>
+          </div>
+
+          <div class="action-grid">
+            <button type="button" id="btn-wa-action" class="btn btn-primary">Conectar WhatsApp</button>
+            <button type="button" id="btn-auto-toggle" class="btn btn-secondary">Ativar automação</button>
+          </div>
+
+          <div id="qr-container" class="qr-box" hidden>
+            <p class="qr-title">Escaneie no WhatsApp (Aparelhos conectados → Conectar aparelho)</p>
+            <img id="qr-image" src="" alt="QR Code para conectar o WhatsApp" width="260" height="260">
+          </div>
+
+          <p id="wa-error" class="inline-error" role="alert" hidden></p>
+
+          <dl class="summary-list">
+            <div>
+              <dt>Configuração atual</dt>
+              <dd id="summary-config">—</dd>
+            </div>
+            <div>
+              <dt>Último registro</dt>
+              <dd id="summary-last-result">Nenhuma verificação executada ainda.</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- 2. Mensagens -->
+        <section class="card" aria-labelledby="messages-heading">
+          <h2 id="messages-heading">Mensagens</h2>
+
+          <form id="message-form" class="sub-form" novalidate>
+            <input type="hidden" id="msg-id" value="">
+
+            <div class="field">
+              <label for="msg-name">Nome da mensagem</label>
+              <input type="text" id="msg-name" name="name" maxlength="80" placeholder="Ex.: Saudação manhã" required>
+            </div>
+
+            <div class="field">
+              <label for="msg-content">Conteúdo (aceita emojis e quebras de linha)</label>
+              <textarea id="msg-content" name="content" rows="3" maxlength="2000" placeholder="Digite a mensagem..." required></textarea>
+            </div>
+
+            <div class="form-row-actions">
+              <button type="submit" id="btn-save-msg" class="btn btn-primary">Adicionar mensagem</button>
+              <button type="button" id="btn-cancel-msg" class="btn btn-secondary" hidden>Cancelar edição</button>
+            </div>
+          </form>
+
+          <ul id="messages-list" class="item-list" role="list"></ul>
+        </section>
+
+        <!-- 3. Destinatários -->
+        <section class="card" aria-labelledby="recipients-heading">
+          <h2 id="recipients-heading">Destinatários</h2>
+          <p class="muted">Cadastre apenas contatos ou grupos autorizados que consentiram em receber mensagens.</p>
+
+          <form id="recipient-form" class="sub-form" novalidate>
+            <input type="hidden" id="rec-id" value="">
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="rec-name">Nome do contato</label>
+                <input type="text" id="rec-name" name="name" maxlength="80" placeholder="Ex.: Ana" required>
+              </div>
+
+              <div class="field">
+                <label for="rec-phone">Telefone (DDI + DDD + número)</label>
+                <input
+                  type="text"
+                  id="rec-phone"
+                  name="target"
+                  inputmode="numeric"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="5511999999999"
+                  required
+                >
+              </div>
+            </div>
+
+            <div class="form-row-actions">
+              <button type="submit" id="btn-save-rec" class="btn btn-primary">Adicionar contato</button>
+              <button type="button" id="btn-cancel-rec" class="btn btn-secondary" hidden>Cancelar edição</button>
+            </div>
+          </form>
+
+          <div class="groups-loader">
+            <button type="button" id="btn-load-groups" class="btn btn-secondary btn-full">
+              Carregar grupos do WhatsApp conectado
+            </button>
+            <div id="groups-picker" class="groups-picker" hidden>
+              <label for="group-select">Grupos disponíveis</label>
+              <div class="input-row">
+                <select id="group-select"></select>
+                <button type="button" id="btn-add-group" class="btn btn-primary btn-compact">Adicionar</button>
+              </div>
+            </div>
+          </div>
+
+          <ul id="recipients-list" class="item-list" role="list"></ul>
+        </section>
+
+        <!-- 4. Automação -->
+        <section class="card" aria-labelledby="automation-heading">
+          <h2 id="automation-heading">Automação</h2>
+
+          <form id="automation-form" novalidate>
+            <div class="field">
+              <label for="cfg-recipient">Destinatário para envio</label>
+              <select id="cfg-recipient" name="selectedRecipientId">
+                <option value="">Qualquer destinatário ativo (aleatório)</option>
+              </select>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfg-interval">Intervalo de verificação (min)</label>
+                <input type="number" id="cfg-interval" name="intervalMinutes" min="1" max="1440" step="1" required>
+              </div>
+
+              <div class="field">
+                <label for="cfg-probability">Probabilidade (1 a 30)</label>
+                <input type="number" id="cfg-probability" name="probability" min="1" max="30" step="1" required>
+                <span id="prob-hint" class="small-muted"></span>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfg-start">Horário inicial</label>
+                <input type="time" id="cfg-start" name="startTime" required>
+              </div>
+
+              <div class="field">
+                <label for="cfg-end">Horário final</label>
+                <input type="time" id="cfg-end" name="endTime" required>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfg-min-interval">Intervalo mínimo entre envios (min)</label>
+                <input type="number" id="cfg-min-interval" name="minSendIntervalMinutes" min="1" max="1440" step="1" required>
+              </div>
+
+              <div class="field">
+                <label for="cfg-timezone">Fuso horário</label>
+                <input
+                  type="text"
+                  id="cfg-timezone"
+                  name="timezone"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="America/Sao_Paulo"
+                  required
+                >
+              </div>
+            </div>
+
+            <button type="submit" id="btn-save-config" class="btn btn-primary btn-full">
+              Salvar configurações
+            </button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="/script.js" defer></script>
+</body>
+</html>
