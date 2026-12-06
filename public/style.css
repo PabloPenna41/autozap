@@ -323,6 +323,31 @@ textarea {
   gap: 0.5rem;
 }
 
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 48px;
+  padding: 0.6rem 0.875rem;
+  background-color: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-block-end: 0.875rem;
+}
+
+.check-row input[type="checkbox"] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  min-block-size: auto;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.check-row label {
+  cursor: pointer;
+  font-weight: 500;
+}
+
 /* Botões */
 .btn {
   font: inherit;

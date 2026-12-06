@@ -36,6 +36,7 @@
   const nextCheckEl = document.getElementById('next-check');
   const btnAutoToggle = document.getElementById('btn-auto-toggle');
   const summaryConfig = document.getElementById('summary-config');
+  const summaryLastSent = document.getElementById('summary-last-sent');
   const summaryLastResult = document.getElementById('summary-last-result');
 
   // Mensagens
@@ -70,6 +71,7 @@
   const inputCfgEnd = document.getElementById('cfg-end');
   const inputCfgMinInterval = document.getElementById('cfg-min-interval');
   const inputCfgTimezone = document.getElementById('cfg-timezone');
+  const inputCfgRequireReply = document.getElementById('cfg-require-reply');
   const btnSaveConfig = document.getElementById('btn-save-config');
 
   // --- Alertas ---
@@ -236,8 +238,18 @@
     if (!wa || !sch || !cfg) return;
 
     // WhatsApp
-    if (wa.status === 'connected') {
-      waBadge.textContent = 'Conectado';
+    if (wa.status === 'standby') {
+      waBadge.textContent = 'Conectado (Offline / em espera)';
+      waBadge.className = 'badge badge-ok';
+      waPhone.textContent = wa.phoneNumber
+        ? `Conta: +${wa.phoneNumber} — fica online apenas ao enviar`
+        : 'Sessão salva — fica online apenas ao enviar';
+      btnWaAction.textContent = 'Desconectar WhatsApp';
+      btnWaAction.className = 'btn btn-danger';
+      btnWaAction.disabled = false;
+      qrContainer.hidden = true;
+    } else if (wa.status === 'connected') {
+      waBadge.textContent = 'Conectado (ativo agora)';
       waBadge.className = 'badge badge-ok';
       waPhone.textContent = wa.phoneNumber ? `Conta: +${wa.phoneNumber}` : '';
       btnWaAction.textContent = 'Desconectar WhatsApp';
@@ -288,7 +300,7 @@
       waError.hidden = true;
     }
 
-    btnLoadGroups.disabled = wa.status !== 'connected';
+    btnLoadGroups.disabled = !wa.paired;
 
     // Automação
     if (cfg.enabled) {
@@ -308,10 +320,22 @@
     // Resumo
     const selectedRec = state.recipients.find((r) => r.id === cfg.selectedRecipientId);
     const destText = selectedRec ? selectedRec.name : 'Aleatório entre ativos';
+    const replyRule = cfg.requireReply ? 'Exige resposta anterior' : 'Sem exigir resposta';
     summaryConfig.textContent =
       `A cada ${cfg.intervalMinutes} min | Chance 1/${cfg.probability} | ` +
       `Janela ${cfg.startTime}–${cfg.endTime} (${cfg.timezone}) | ` +
-      `Mín. ${cfg.minSendIntervalMinutes} min entre envios | Destino: ${destText}`;
+      `Mín. ${cfg.minSendIntervalMinutes} min entre envios | ${replyRule} | Destino: ${destText}`;
+
+    const lastSent = cfg.lastSent;
+    if (lastSent) {
+      const lida = lastSent.read ? 'Sim' : 'Não';
+      const respondida = lastSent.replied ? 'Sim (próximo envio liberado)' : 'Não (aguardando resposta)';
+      summaryLastSent.textContent =
+        `"${lastSent.messageName || 'Mensagem'}" para ${lastSent.recipientName || 'destinatário'} ` +
+        `(${formatDateTime(lastSent.sentAt, cfg.timezone)}) — Lida: ${lida} | Respondida: ${respondida}`;
+    } else {
+      summaryLastSent.textContent = 'Nenhuma mensagem enviada ainda.';
+    }
 
     if (sch.lastResult) {
       summaryLastResult.textContent =
@@ -573,6 +597,7 @@
     inputCfgEnd.value = cfg.endTime;
     inputCfgMinInterval.value = String(cfg.minSendIntervalMinutes);
     inputCfgTimezone.value = cfg.timezone;
+    inputCfgRequireReply.checked = Boolean(cfg.requireReply);
   }
 
   // --- Eventos ---
@@ -629,7 +654,7 @@
 
     btnWaAction.disabled = true;
     try {
-      if (wa.status === 'connected' || wa.status === 'qr') {
+      if (wa.status === 'connected' || wa.status === 'standby' || wa.status === 'qr') {
         state.whatsapp = await api('/api/whatsapp/disconnect', { method: 'POST' });
         showInfo('WhatsApp desconectado.');
       } else {
@@ -743,7 +768,7 @@
       showError(err.message);
     } finally {
       btnLoadGroups.textContent = 'Carregar grupos do WhatsApp conectado';
-      btnLoadGroups.disabled = state.whatsapp?.status !== 'connected';
+      btnLoadGroups.disabled = !state.whatsapp?.paired;
     }
   });
 
@@ -788,6 +813,7 @@
       endTime: inputCfgEnd.value,
       minSendIntervalMinutes: Number(inputCfgMinInterval.value),
       timezone: inputCfgTimezone.value.trim(),
+      requireReply: inputCfgRequireReply.checked,
     };
 
     btnSaveConfig.disabled = true;

@@ -19,10 +19,12 @@ export const DEFAULT_CONFIG = {
   endTime: '22:00',
   timezone: 'America/Sao_Paulo',
   minSendIntervalMinutes: 30,
+  requireReply: true,
   selectedRecipientId: null,
   lastSentAt: null,
   lastCheckAt: null,
   lastResult: null,
+  lastSent: null,
 };
 
 function ensureDataDir() {
@@ -86,6 +88,14 @@ export function validateConfigUpdate(input, current = DEFAULT_CONFIG) {
       errors.push('O campo "enabled" deve ser booleano.');
     } else {
       next.enabled = input.enabled;
+    }
+  }
+
+  if (input.requireReply !== undefined) {
+    if (typeof input.requireReply !== 'boolean') {
+      errors.push('O campo "requireReply" deve ser booleano.');
+    } else {
+      next.requireReply = input.requireReply;
     }
   }
 
@@ -156,18 +166,49 @@ export function validateConfigUpdate(input, current = DEFAULT_CONFIG) {
   return { errors, value: next };
 }
 
+function sanitizeLastSent(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.recipientJid !== 'string' || typeof raw.sentAt !== 'string') return null;
+  return {
+    messageId: typeof raw.messageId === 'string' ? raw.messageId : null,
+    recipientJid: raw.recipientJid,
+    recipientName: typeof raw.recipientName === 'string' ? raw.recipientName : '',
+    messageName: typeof raw.messageName === 'string' ? raw.messageName : '',
+    sentAt: raw.sentAt,
+    read: Boolean(raw.read),
+    readAt: typeof raw.readAt === 'string' ? raw.readAt : null,
+    replied: Boolean(raw.replied),
+    repliedAt: typeof raw.repliedAt === 'string' ? raw.repliedAt : null,
+  };
+}
+
 export function getConfig() {
   const raw = readJsonSafe(CONFIG_FILE, DEFAULT_CONFIG);
   const { value } = validateConfigUpdate(raw, DEFAULT_CONFIG);
   value.lastSentAt = typeof raw.lastSentAt === 'string' ? raw.lastSentAt : null;
   value.lastCheckAt = typeof raw.lastCheckAt === 'string' ? raw.lastCheckAt : null;
   value.lastResult = typeof raw.lastResult === 'string' ? raw.lastResult : null;
+  value.lastSent = sanitizeLastSent(raw.lastSent);
   return value;
 }
 
 export function saveConfig(nextConfig) {
   writeJsonAtomic(CONFIG_FILE, nextConfig);
   return nextConfig;
+}
+
+export function updateLastSentStatus(patch) {
+  const config = getConfig();
+  if (!config.lastSent) return null;
+  const updated = {
+    ...config,
+    lastSent: {
+      ...config.lastSent,
+      ...patch,
+    },
+  };
+  saveConfig(updated);
+  return updated.lastSent;
 }
 
 export function getMessages() {

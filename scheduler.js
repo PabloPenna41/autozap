@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import cron from 'node-cron';
 import { getConfig, saveConfig, getMessages, getRecipients } from './storage.js';
-import { getWhatsAppState, sendWhatsAppMessage } from './whatsapp.js';
+import {
+  getWhatsAppState,
+  sendWhatsAppMessage,
+  syncDeliveryAndReplies,
+  sleepWhatsApp,
+} from './whatsapp.js';
 
 let cronTask = null;
 let nextCheckAt = null;
@@ -49,6 +54,7 @@ export function getSchedulerStatus() {
     lastCheckAt: config.lastCheckAt,
     lastSentAt: config.lastSentAt,
     lastResult: config.lastResult,
+    lastSent: config.lastSent,
   };
 }
 
@@ -61,12 +67,12 @@ export function refreshScheduler() {
   }
 }
 
-function recordCheckOutcome(config, nowIso, message, sent = false) {
+function recordCheckOutcome(config, nowIso, message, extra = {}) {
   const updated = {
     ...config,
     lastCheckAt: nowIso,
     lastResult: message,
-    ...(sent ? { lastSentAt: nowIso } : {}),
+    ...extra,
   };
   saveConfig(updated);
   return updated;
@@ -79,19 +85,20 @@ export async function runProbabilisticCheck(now = new Date()) {
 
   isChecking = true;
   const nowIso = now.toISOString();
+  let wokeForSync = false;
 
   try {
-    const config = getConfig();
+    let config = getConfig();
 
     // 1. Confirmar se a automação está ativa
     if (!config.enabled) {
       return { sent: false, reason: 'Automação pausada.' };
     }
 
-    // 2. Confirmar se o WhatsApp está conectado (não acumula disparos offline)
+    // 2. Confirmar se o WhatsApp está pareado (standby ou conectado; não acumula disparos se desconectado)
     const waState = getWhatsAppState();
-    if (!waState.connected) {
-      const msg = 'Ignorado: WhatsApp desconectado.';
+    if (!waState.paired) {
+      const msg = 'Ignorado: WhatsApp não pareado.';
       recordCheckOutcome(config, nowIso, msg);
       console.log(`[SCHEDULER] ${msg}`);
       return { sent: false, reason: msg };
@@ -149,7 +156,22 @@ export async function runProbabilisticCheck(now = new Date()) {
       recipient = activeRecipients[crypto.randomInt(0, activeRecipients.length)];
     }
 
-    // 7. Sorteio probabilístico entre 1 e config.probability (chance = 1 / probability)
+    // 7. Verificar se a última mensagem enviada foi lida e respondida (somente envia se foi respondida)
+    if (config.requireReply && config.lastSent && !config.lastSent.replied) {
+      wokeForSync = true;
+      await syncDeliveryAndReplies(8000);
+      config = getConfig();
+
+      if (!config.lastSent?.replied) {
+        const lidaTxt = config.lastSent?.read ? 'Sim' : 'Não';
+        const msg = `Bloqueado: aguardando resposta de "${config.lastSent?.recipientName || 'destinatário'}" (Lida: ${lidaTxt} | Respondida: Não).`;
+        recordCheckOutcome(config, nowIso, msg);
+        console.log(`[SCHEDULER] ${msg}`);
+        return { sent: false, reason: msg };
+      }
+    }
+
+    // 8. Sorteio probabilístico entre 1 e config.probability (chance = 1 / probability)
     const roll = crypto.randomInt(1, config.probability + 1);
     if (roll !== 1) {
       const msg = `Sem envio nesta verificação (sorteio ${roll} de ${config.probability}).`;
@@ -158,15 +180,29 @@ export async function runProbabilisticCheck(now = new Date()) {
       return { sent: false, reason: msg };
     }
 
-    // 8. Selecionar uma mensagem habilitada aleatoriamente
+    // 9. Selecionar uma mensagem habilitada aleatoriamente
     const chosenMessage = activeMessages[crypto.randomInt(0, activeMessages.length)];
 
-    // 9. Realizar o envio
-    await sendWhatsAppMessage(recipient.target, chosenMessage.content);
+    // 10. Acordar, enviar e voltar imediatamente para standby (offline)
+    const messageId = await sendWhatsAppMessage(recipient.target, chosenMessage.content);
+    wokeForSync = false; // sendWhatsAppMessage já colocou em standby
 
-    // 10. Registrar horário e resultado imediatamente
+    // 11. Registrar horário, resultado e rastreio de leitura/resposta
     const successMsg = `Enviado "${chosenMessage.name}" para "${recipient.name}".`;
-    recordCheckOutcome(config, nowIso, successMsg, true);
+    recordCheckOutcome(config, nowIso, successMsg, {
+      lastSentAt: nowIso,
+      lastSent: {
+        messageId,
+        recipientJid: recipient.target,
+        recipientName: recipient.name,
+        messageName: chosenMessage.name,
+        sentAt: nowIso,
+        read: false,
+        readAt: null,
+        replied: false,
+        repliedAt: null,
+      },
+    });
     console.log(`[SCHEDULER] ${successMsg}`);
     return { sent: true, reason: successMsg };
   } catch (err) {
@@ -176,6 +212,9 @@ export async function runProbabilisticCheck(now = new Date()) {
     console.error(`[SCHEDULER] ${errMsg}`);
     return { sent: false, reason: errMsg };
   } finally {
+    if (wokeForSync) {
+      await sleepWhatsApp().catch(() => {});
+    }
     isChecking = false;
   }
 }

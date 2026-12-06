@@ -91,6 +91,10 @@
               <dd id="summary-config">—</dd>
             </div>
             <div>
+              <dt>Última mensagem enviada (leitura e resposta)</dt>
+              <dd id="summary-last-sent">Nenhuma mensagem enviada ainda.</dd>
+            </div>
+            <div>
               <dt>Último registro</dt>
               <dd id="summary-last-result">Nenhuma verificação executada ainda.</dd>
             </div>
@@ -231,6 +235,11 @@
                   required
                 >
               </div>
+            </div>
+
+            <div class="check-row">
+              <input type="checkbox" id="cfg-require-reply" name="requireReply">
+              <label for="cfg-require-reply">Somente enviar nova mensagem se a anterior for respondida</label>
             </div>
 
             <button type="submit" id="btn-save-config" class="btn btn-primary btn-full">
